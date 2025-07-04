@@ -57,43 +57,89 @@ public class Titan extends AdvancedRobot {
             setTurnRadarRight(radarTurn * 2); // Radar lock khi còn 1
         }
 
-        if (lockTarget == null && e.getName().toLowerCase().contains("corner")) {
-            lockTarget = e.getName();
+    }
+private void aimAndFire(ScannedRobotEvent e) {
+    double absBearing = Math.toRadians(getHeading() + e.getBearing());
+    double enemyX = getX() + e.getDistance() * Math.sin(absBearing);
+    double enemyY = getY() + e.getDistance() * Math.cos(absBearing);
+    double enemyHeading = Math.toRadians(e.getHeading());
+    double enemyVelocity = e.getVelocity();
+
+    double bulletPower = getEnergy() < 15 ? 1 : 3;
+    if (e.getName().contains("Crazy")) bulletPower = 1;
+    double bulletSpeed = 20 - 3 * bulletPower;
+
+    double targetX = enemyX;
+    double targetY = enemyY;
+
+    if (e.getName().contains("Crazy")) {
+        // Dự đoán vị trí của Crazy đơn giản hơn (linear projection ngắn hạn)
+        double time = e.getDistance() / bulletSpeed;
+        targetX = enemyX + Math.sin(enemyHeading) * enemyVelocity * time;
+        targetY = enemyY + Math.cos(enemyHeading) * enemyVelocity * time;
+    } else {
+        // Với các robot khác, giữ nguyên logic cũ
+        double Vx = enemyVelocity * Math.sin(enemyHeading);
+        double Vy = enemyVelocity * Math.cos(enemyHeading);
+
+        if (Math.abs(Vx) < 1e-6) {
+            double dx = enemyX - getX();
+            double dy = enemyY - getY();
+
+            double a = bulletSpeed * bulletSpeed - Vy * Vy;
+            double b = -2 * dy * Vy;
+            double c = -dx * dx - dy * dy;
+
+            double t = solveQuadraticTime(a, b, c);
+            if (t > 0) {
+                targetY = enemyY + Vy * t;
+            }
+        } else if (Math.abs(Vy) < 1e-6) {
+            double dx = enemyX - getX();
+            double dy = enemyY - getY();
+
+            double a = bulletSpeed * bulletSpeed - Vx * Vx;
+            double b = -2 * dx * Vx;
+            double c = -dx * dx - dy * dy;
+
+            double t = solveQuadraticTime(a, b, c);
+            if (t > 0) {
+                targetX = enemyX + Vx * t;
+            }
         }
     }
 
-    private void aimAndFire(ScannedRobotEvent e) {
-        double absBearing = Math.toRadians(getHeading() + e.getBearing());
-        double enemyX = getX() + e.getDistance() * Math.sin(absBearing);
-        double enemyY = getY() + e.getDistance() * Math.cos(absBearing);
-        double enemyHeading = Math.toRadians(e.getHeading());
-        double enemyVelocity = e.getVelocity();
+    // Giới hạn biên để tránh bắn ra ngoài bản đồ
+    targetX = Math.max(18, Math.min(getBattleFieldWidth() - 18, targetX));
+    targetY = Math.max(18, Math.min(getBattleFieldHeight() - 18, targetY));
 
-        double distance = e.getDistance();
-        double bulletPower = (lockTarget != null && e.getName().equals(lockTarget)) ? 3 : Math.min(3, 400 / distance);
-        bulletPower = distance < 200 ? 3 : bulletPower;
+    // Tính góc và xoay súng
+    double angleToTarget = Math.toDegrees(Math.atan2(targetX - getX(), targetY - getY()));
+    double gunTurn = normalRelativeAngleDegrees(angleToTarget - getGunHeading());
 
-        double bulletSpeed = 20 - 3 * bulletPower;
-        double time = distance / bulletSpeed;
+    setTurnGunRight(gunTurn);
 
-        if (getOthers() == 1 && !e.getName().toLowerCase().contains("walls")) {
-            time *= 1.1;
-        }
-
-        double futureX = enemyX + enemyVelocity * time * Math.sin(enemyHeading);
-        double futureY = enemyY + enemyVelocity * time * Math.cos(enemyHeading);
-        futureX = Math.max(18, Math.min(getBattleFieldWidth() - 18, futureX));
-        futureY = Math.max(18, Math.min(getBattleFieldHeight() - 18, futureY));
-
-        double angleToEnemy = Math.toDegrees(Math.atan2(futureX - getX(), futureY - getY()));
-        double gunTurn = normalRelativeAngleDegrees(angleToEnemy - getGunHeading());
-
-        setTurnGunRight(gunTurn);
-
-        if (getGunHeat() == 0 && Math.abs(gunTurn) < 10) {
-            setFire(bulletPower);
-        }
+    if (getGunHeat() == 0 && Math.abs(gunTurn) < 5) {
+        setFire(bulletPower);
     }
+}
+
+private double solveQuadraticTime(double a, double b, double c) {
+    if (Math.abs(a) < 1e-6) {
+        if (Math.abs(b) < 1e-6) return -1; // Không có nghiệm
+        return -c / b;
+    }
+    double discriminant = b * b - 4 * a * c;
+    if (discriminant < 0) return -1;
+    double sqrtD = Math.sqrt(discriminant);
+    double t1 = (-b + sqrtD) / (2 * a);
+    double t2 = (-b - sqrtD) / (2 * a);
+    double t = Math.min(t1, t2);
+    if (t < 0) t = Math.max(t1, t2);
+    return t > 0 ? t : -1;
+}
+
+
 
     private void moveArcPattern() {
         double margin = 150;
