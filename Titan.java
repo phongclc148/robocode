@@ -13,7 +13,6 @@ public class Titan extends AdvancedRobot {
     private double moveAngle = 45;
     private int moveDirection = 1;
     private Map<String, ScannedRobotEvent> enemies = new HashMap<>();
-    private String lockTarget = null;
 
     public void run() {
         setAdjustGunForRobotTurn(true);
@@ -26,30 +25,21 @@ public class Titan extends AdvancedRobot {
                 setTurnRadarRightRadians(Double.POSITIVE_INFINITY);
             }
 
-            // Chọn mục tiêu gần nhất (trừ Crazy)
-            if (lockTarget == null) {
-                ScannedRobotEvent closest = null;
-                double minDist = Double.MAX_VALUE;
-
-                for (ScannedRobotEvent e : enemies.values()) {
-                    if ((!e.getName().contains("Crazy")||(e.getName().contains("Crazy") && getOthers() == 1)) && e.getDistance() < minDist) {
-                        minDist = e.getDistance();
-                        closest = e;
-                    }
-                }
-
-                if (closest != null) {
-                    lockTarget = closest.getName();
+            // Luôn chọn mục tiêu gần nhất (trừ Crazy nếu còn nhiều bot)
+            ScannedRobotEvent target = null;
+            double minDist = Double.MAX_VALUE;
+            for (ScannedRobotEvent e : enemies.values()) {
+                if ((!e.getName().contains("Crazy") || (e.getName().contains("Crazy") && getOthers() == 1)) && e.getDistance() < minDist) {
+                    minDist = e.getDistance();
+                    target = e;
                 }
             }
 
-            ScannedRobotEvent target = enemies.get(lockTarget);
-
             if (target != null) {
                 aimAndFire(target);
-                orbitTarget(target); // di chuyển theo hình tròn quanh mục tiêu
+                orbitTarget(target);
             } else {
-                moveArcPattern(); // fallback nếu chưa có target
+                moveArcPattern();
             }
 
             execute();
@@ -179,8 +169,5 @@ public class Titan extends AdvancedRobot {
 
     public void onRobotDeath(RobotDeathEvent e) {
         enemies.remove(e.getName());
-        if (lockTarget != null && e.getName().equals(lockTarget)) {
-            lockTarget = null;
-        }
     }
 }
