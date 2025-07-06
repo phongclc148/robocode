@@ -20,6 +20,8 @@ public class Titan extends AdvancedRobot {
         setAdjustRadarForRobotTurn(true);
         setColors(Color.DARK_GRAY, Color.BLACK, Color.RED);
 
+
+    setTurnRadarRightRadians(Double.POSITIVE_INFINITY);
         while (true) {
             if (getOthers() > 1) {
                 setTurnRadarRightRadians(Double.POSITIVE_INFINITY);
